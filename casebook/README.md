@@ -12,7 +12,7 @@ screenshot).
 1. **Technique and attacker intent** — what ATT&CK technique, why an attacker uses it, what success looks like.
 2. **Telemetry required** — event IDs, tables, the exact fields the detection depends on.
 3. **Sigma rule** — the vendor-neutral source of truth.
-4. **KQL implementation** — the Sentinel translation actually used, plus the Elastic equivalent and where they diverge.
+4. **KQL implementation** — the Microsoft Sentinel translation (not executed in this lab) plus the Elastic equivalent that was actually run, and where they diverge.
 5. **False positives and handling** — realistic noise sources and the tuning decision for each.
 6. **Triage steps (Tier 1)** — what an analyst does in the first 15 minutes, and when to escalate.
 7. **Known gaps** — variants that bypass the rule, stated plainly.
@@ -47,6 +47,11 @@ screenshots/03-detection.png
 screenshots/04-alert.png
 screenshots/05-investigation.png
 ```
+
+The five-slot set lives in the detection lab repository
+(`soc-detection-lab/screenshots/`). This repository's `screenshots/` folder keeps
+the R3/R4 tuning captures that support the decisions in entries 01 and 03; see
+[`screenshots/README.md`](../screenshots/README.md) for provenance.
 
 All data is lab-generated. No production or employer data is used anywhere in
 this repository, including "sanitised" excerpts.

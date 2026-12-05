@@ -51,6 +51,9 @@ Sigma for Azure has no stable field naming across pipelines (some use
 
 ## 4. KQL implementation
 
+> Sentinel / Log Analytics translation only — not executed in this lab. The
+> measured validation below used the Elastic 8.17 rule, not this KQL.
+
 ```kql
 // Q8 — failures then success from a country not seen during the failures
 let window = 30m;
@@ -87,6 +90,10 @@ Two sources, deliberately different in quality:
 The public sample is real but five events is not a validation set. The fixture
 exercises the logic; neither measures false-positive behaviour, and the entry
 says so instead of implying production confidence.
+
+Captures: [`r4-newterms-rule-1alert.png`](../screenshots/r4-newterms-rule-1alert.png),
+[`r4-public-q8-5events.png`](../screenshots/r4-public-q8-5events.png),
+[`r4-public-fixture-1alert.png`](../screenshots/r4-public-fixture-1alert.png).
 
 **Rule redesign (the actual lesson):** the first R4 was
 `country != "VN"`. That is unportable — it hard-codes one country and breaks the

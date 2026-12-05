@@ -1,63 +1,43 @@
-// =====================================================================
-// SOC lab - Elastic Security (EQL) equivalents
-// Docs: https://www.elastic.co/guide/en/elasticsearch/reference/current/eql.html
-// Requires ECS-normalized data (winlogbeat 8.x or Elastic Agent).
-// Where ECS fields are unavailable, use the winlog.* fields in comments.
-// =====================================================================
+// SOCLAB EQL rules (Elastic 8.17) -- matches the Kibana detection rules.
+// Same validated rules as soc-detection-lab/detections/elastic/rules.eql.
 
+// R3 - 5 failed logons then a successful network/RDP logon (15m, same user+IP)
+sequence by winlog.event_data.TargetUserName, winlog.event_data.IpAddress
+  with maxspan=15m
+  [any where winlog.event_id == "4625"] with runs=5
+  [any where winlog.event_id == "4624" and winlog.event_data.LogonType in ("3","10")]
 
-// ---------------------------------------------------------------------
-// R1 - Brute force: 5+ failed logons for one account within 10 minutes
-// ECS: event.category=authentication, event.outcome=failure
-// winlog: winlog.event_id=4625
-// ---------------------------------------------------------------------
-sequence by user.name with maxspan=10m
-  [ authentication where event.outcome == "failure" ]
-  [ authentication where event.outcome == "failure" ]
-  [ authentication where event.outcome == "failure" ]
-  [ authentication where event.outcome == "failure" ]
-  [ authentication where event.outcome == "failure" ]
+// R2 - PowerShell 4104 keyword blocks (threshold 3 per host / 5m is done in
+// the alerting layer; this is the raw event filter)
+any where winlog.event_id == "4104" and
+  (message : "DownloadString" or message : "IEX" or
+   message : "FromBase64String" or message : "amsiInitFailed")
 
+// R5 - Office parent spawning a shell/LOLBin
+any where winlog.event_id == "1" and
+  (winlog.event_data.ParentImage : "*winword.exe" or
+   winlog.event_data.ParentImage : "*excel.exe") and
+  (winlog.event_data.Image : "*cmd.exe" or
+   winlog.event_data.Image : "*powershell.exe" or
+   winlog.event_data.Image : "*rundll32.exe" or
+   winlog.event_data.Image : "*mshta.exe" or
+   winlog.event_data.Image : "*wscript.exe" or
+   winlog.event_data.Image : "*regsvr32.exe" or
+   winlog.event_data.Image : "*certutil.exe" or
+   winlog.event_data.Image : "*bitsadmin.exe")
 
-// ---------------------------------------------------------------------
-// R3 - Success after failures, same account, 15 minute window
-// This is the "did they get in?" companion to R1.
-// ---------------------------------------------------------------------
-sequence by user.name with maxspan=15m
-  [ authentication where event.outcome == "failure" ] with runs=3
-  [ authentication where event.outcome == "success" and
-      event.type in ("start", "authentication") ]
-
-
-// ---------------------------------------------------------------------
-// R5 - Office spawning a shell / LOLBin
-// ---------------------------------------------------------------------
-process where process.parent.name in (
-    "winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe"
-  ) and process.name in (
-    "cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe",
-    "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe",
-    "certutil.exe", "bitsadmin.exe"
-  )
-
+// R1 - threshold 5x4625 per user (implemented as a Kibana threshold rule)
+// R4 - new (UserPrincipalName, countryOrRegion) pair (Kibana New Terms rule,
+//      not expressible in EQL)
 
 // ---------------------------------------------------------------------
-// Q4 - Hunting: Run key persistence (Sysmon 13)
+// Q4/Q5 - hunting (generic ECS; use winlog.* instead if not normalized)
 // ---------------------------------------------------------------------
+// Q4 - Run key persistence (Sysmon 13)
 registry where event.type == "change" and
-  registry.path : "HKLM\\*\\CurrentVersion\\Run\\*" or
-  registry.path : "HKCU\\*\\CurrentVersion\\Run\\*"
+  (registry.path : "HKLM\\*\\CurrentVersion\\Run\\*" or
+   registry.path : "HKCU\\*\\CurrentVersion\\Run\\*")
 
-
-// ---------------------------------------------------------------------
-// Q5 - Hunting: renamed binary (Sysmon 1)
-// ---------------------------------------------------------------------
+// Q5 - renamed binary (Sysmon 1)
 process where file.name != null and process.pe.original_file_name != null and
   toLower(file.name) != toLower(process.pe.original_file_name)
-
-// ---------------------------------------------------------------------
-// Notes
-// - Elastic "sequence" needs ordered timestamps; ensure winlogbeat is shipping
-//   @timestamp from the event, not ingest time.
-// - Failed-logon volume: 4625 maps to event.outcome=failure only when the
-//   ECS mapping is applied by the integration. Verify on first ingest.

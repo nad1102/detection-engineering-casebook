@@ -58,6 +58,9 @@ in the SIEM layer. Two files:
 
 ## 4. KQL implementation
 
+> Sentinel / Log Analytics translation only — not executed in this lab. The
+> measured validation below used the Elastic 8.17 rule, not this KQL.
+
 ```kql
 // Q1 — volume
 SecurityEvent
@@ -119,6 +122,10 @@ Numbers measured in Elasticsearch, not estimated:
 
 The lockout run is kept in the index on purpose: it proves that a rule window
 shorter than the lockout duration would have missed the takeover entirely.
+
+Captures: [`r3-before-after-tuning.png`](../screenshots/r3-before-after-tuning.png),
+[`r3-suppression-15m.png`](../screenshots/r3-suppression-15m.png),
+[`r3-loggontype3-4seq.png`](../screenshots/r3-loggontype3-4seq.png).
 
 
 ## 5. False positives and handling

@@ -56,6 +56,9 @@ the same investigation.
 
 ## 4. KQL implementation
 
+> Sentinel / Log Analytics translation only — not executed in this lab. The
+> measured validation below used the Elastic 8.17 rule, not this KQL.
+
 ```kql
 // Q2 — suspicious 4104 content
 Event

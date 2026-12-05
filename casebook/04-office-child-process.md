@@ -54,6 +54,9 @@ the detection.
 
 ## 4. KQL implementation
 
+> Sentinel / Log Analytics translation only — not executed in this lab. The
+> measured validation below used the Elastic 8.17 rule, not this KQL.
+
 ```kql
 // Q7 — Office spawns a shell or LOLBin
 Event

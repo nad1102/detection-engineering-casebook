@@ -69,6 +69,23 @@ events before the rule exists.
 - **EQL sequence matches are per completing event**: 28 documents for 4
   sequences. Suppression groups them, document counts do not.
 
+## Evidence
+
+Captured in the same Elastic 8.17 lab as the rules. The five-slot per-scenario
+set lives in `soc-detection-lab/screenshots/`; the images below are the R3/R4
+tuning decisions this casebook refers to.
+
+| Capture | What it shows |
+|---|---|
+| ![R3 tuning before/after](screenshots/r3-before-after-tuning.png) | **R3 tuning.** Alert volume and rule view while settling on 5 failures per user + IP. |
+| ![R3 suppression](screenshots/r3-suppression-15m.png) | **R3 suppression.** Grouped by `TargetUserName`, 15 minutes (Technical Preview). |
+| ![R3 LogonType 3/10](screenshots/r3-loggontype3-4seq.png) | **R3 after the fix.** `LogonType in ("3","10")` → 4 sequence alerts, including SMB brute force. |
+| ![R4 New Terms rule](screenshots/r4-newterms-rule-1alert.png) | **R4 New Terms.** `UserPrincipalName` + `Location.countryOrRegion`, 30-day history, 1 alert. |
+| ![R4 public sample Q8](screenshots/r4-public-q8-5events.png) | **Q8 on the public sample.** 3 × `50074` failures followed by 2 × `0` successes. |
+| ![R4 fixture + public](screenshots/r4-public-fixture-1alert.png) | **R4 over both sources.** `fixture-signin-*` and `signin-public-*` in one rule. |
+
+Provenance and capture details: [`screenshots/README.md`](screenshots/README.md).
+
 ## What I can do for you
 
 - Write a Sigma rule and prove it fires, rather than shipping untested YAML.

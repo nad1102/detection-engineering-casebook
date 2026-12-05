@@ -52,6 +52,9 @@ with a user-writable action path** — not "a task exists".
 
 ## 4. KQL implementation
 
+> Sentinel / Log Analytics translation only — not executed in this lab. The
+> measured validation below used the Elastic 8.17 rule, not this KQL.
+
 ```kql
 // Q6 — scheduled task created
 SecurityEvent

@@ -6,6 +6,11 @@ where they diverge, and why the divergence is intentional rather than sloppy.
 Rule files: [`sigma/`](sigma) · queries: [`kql/queries.kql`](kql/queries.kql) ·
 [`elastic/rules.eql`](elastic/rules.eql)
 
+> **Scope:** the KQL column is a Microsoft Sentinel / Log Analytics translation.
+> It is documentation, not validation: no Sentinel workspace was available, so it
+> was never executed. Every measured number in this repository comes from the
+> Elastic 8.17 lab (Kibana KQL and EQL), not from Sentinel.
+
 ## The one-line version
 
 Sigma says **what to match**. KQL and EQL say **how to window, join and count
@@ -21,25 +26,25 @@ is how a "portable rule" ends up meaning different things on two platforms.
 |---|---|---|---|
 | Event selection | `EventID: 4625` | `EventID == 4625` in `SecurityEvent` | `winlog.event_id == 4625` (via `event.outcome` if ECS mapping present) |
 | Threshold (≥5) | not expressible portably | `summarize count() by TargetUserName, bin(TimeGenerated, 10m)` | `sequence … with maxspan=10m` and five failure events |
-| Grouping key | — | account **and** source IP | account only |
-| Consequence | EQL is noisier when a user fails from two devices; KQL misses nothing but is harder to read |
+| Grouping key | — | account **and** source IP | not applicable — the shipped R1 is a Kibana threshold, not an EQL sequence |
+| Consequence | The KQL groups by account and source IP; the validated R1 is a threshold rule, so there is no EQL equivalent to compare. |
 
 ### R2 — suspicious PowerShell (4104)
 
 | Aspect | Sigma | KQL | EQL |
 |---|---|---|---|
-| Source table | `service: powershell` | `Event` with `Source == "Microsoft-Windows-PowerShell"`, **not** `SecurityEvent` | `powershell.file.script_block_text` when the integration is loaded |
-| Field access | `ScriptBlockText\|contains` | `tostring(EventData.ScriptBlockText)` — dynamic column, must cast | typed keyword |
-| Match semantics | substring contains | `has_any` is **token** match, not substring | `like` / wildcard |
-| Consequence | `-enc` inside a longer argument is caught by Sigma but *missed* by `has_any`; the KQL entry documents the switch to `contains` for that one pattern |
+| Source table | `service: powershell` | `Event` with `Source == "Microsoft-Windows-PowerShell"`, **not** `SecurityEvent` | `winlog.event_id == "4104"` via winlogbeat 8.17 |
+| Field access | `ScriptBlockText\|contains` | `tostring(EventData.ScriptBlockText)` — dynamic column, must cast | `message` — ScriptBlockText is keyword with `ignore_above: 1024` |
+| Match semantics | substring contains | `has_any` is **token** match, not substring | `:` wildcard / token match |
+| Consequence | `-enc` inside a longer argument is caught by Sigma but *missed* by `has_any`; the KQL entry documents the switch to `contains` for that one pattern. On the lab data, `message` matched 11 events; 10 were SharpHound base64, the false positive documented in entry 02. |
 
 ### R3 — success after failures
 
 | Aspect | Sigma | KQL | EQL |
 |---|---|---|---|
-| Mechanism | `correlation: temporal` — declaration of intent, not executable | `join kind=inner` on `TargetUserName`, window via `between (LastFail .. +15m)`, plus IP equality | `sequence by user.name with maxspan=15m` |
-| Second event | — | `LogonType in (3, 10)` filter | outcome/ID check |
-| Consequence | KQL can enforce *same source IP*; EQL sequences group by account only, so a clean-IP success after dirty-IP failures matches in EQL but not in KQL. Both behaviours are documented, not "fixed" |
+| Mechanism | `correlation: temporal` — declaration of intent, not executable | `join kind=inner` on `TargetUserName`, window via `between (LastFail .. +15m)`, plus IP equality | `sequence by TargetUserName, IpAddress with maxspan=15m` |
+| Second event | — | `LogonType in (3, 10)` filter | `LogonType in ("3","10")` |
+| Consequence | Both KQL and EQL enforce the same account **and** source IP. Grouping by account only was rejected after the campaign: RDP success and SMB failures never share an IP (observed 2026-12-05). |
 
 ### R4 — cloud sign-in anomaly
 
@@ -53,8 +58,8 @@ is how a "portable rule" ends up meaning different things on two platforms.
 
 | Aspect | Sigma | KQL | EQL |
 |---|---|---|---|
-| Parent match | `ParentImage\|endswith` with full path | `tostring(ParentImage) has_any ("\winword.exe", …)` — path fragment | `process.parent.name in ("winword.exe", …)` — **bare name, no path** |
-| Consequence | EQL cannot see where winword.exe lives; a renamed `winword.exe` in `C:\Temp` matches in EQL but fails the path check in KQL. Trade-off accepted for readability, gap documented |
+| Parent match | `ParentImage\|endswith` with full path | `tostring(ParentImage) has_any ("\winword.exe", …)` — path fragment | `winlog.event_data.ParentImage : "*winword.exe"` — wildcard on the full path |
+| Consequence | The wildcard matches the basename anywhere, so a renamed `winword.exe` in `C:\Temp` still matches; the gap is documented rather than hidden. |
 
 ## Cross-cutting differences worth memorising
 

@@ -10,7 +10,8 @@ walks past the rule.
 
 - 5 entries, 7 sections each (technique → telemetry → Sigma → KQL/EQL →
   false positives → triage → known gaps)
-- 5 Sigma rules, 8 KQL queries, EQL equivalents
+- 5 Sigma rules, 8 KQL queries (Sentinel translation, **not executed** — all
+  measured results come from Elastic), EQL equivalents
 - A mapping table for every place the three languages disagree
 
 ## How I tested it

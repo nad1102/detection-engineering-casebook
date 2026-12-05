@@ -5,6 +5,11 @@
 //                Event (Sysmon + PowerShell operational via AMA),
 //                SigninLogs (Entra ID connector).
 // Elastic equivalents: ../elastic/rules.eql
+//
+// STATUS: these are Microsoft Sentinel / Log Analytics translations, kept as
+// portable reference. They were NOT executed on Sentinel or Log Analytics (no
+// workspace in this lab). The queries actually executed are the Elastic EQL in
+// ../elastic/rules.eql and the Kibana KQL in soc-detection-lab/detections/kql.
 // =====================================================================
 
 
