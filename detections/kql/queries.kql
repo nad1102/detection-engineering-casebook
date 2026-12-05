@@ -1,0 +1,143 @@
+// =====================================================================
+// SOC lab - detection queries
+// Target: Microsoft Sentinel / Log Analytics (KQL)
+// Tables assume: SecurityEvent (Security log via AMA),
+//                Event (Sysmon + PowerShell operational via AMA),
+//                SigninLogs (Entra ID connector).
+// Elastic equivalents: ../elastic/rules.eql
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// Q1 / R1 - Brute force: repeated 4625 per account (and source IP)
+// ---------------------------------------------------------------------
+SecurityEvent
+| where EventID == 4625
+| summarize
+    Failures   = count(),
+    FirstFail  = min(TimeGenerated),
+    LastFail   = max(TimeGenerated),
+    SourceIPs  = make_set(IpAddress, 5),
+    LogonTypes = make_set(LogonType, 5)
+    by TargetUserName, bin(TimeGenerated, 10m)
+| where Failures >= 5
+| order by LastFail desc
+// Hunting pivot: group by IpAddress instead of TargetUserName to catch spray.
+
+
+// ---------------------------------------------------------------------
+// Q2 / R2 - Suspicious PowerShell script block (4104)
+// ---------------------------------------------------------------------
+Event
+| where Source == "Microsoft-Windows-PowerShell" and EventID == 4104
+| extend Script = tostring(EventData.ScriptBlockText)
+| where Script has_any (
+    "DownloadString", "DownloadFile", "Net.WebClient",
+    "Invoke-WebRequest", "Start-BitsTransfer",
+    "IEX", "Invoke-Expression", "FromBase64String",
+    "-enc", "-EncodedCommand",
+    "amsiInitFailed", "AmsiUtils", "Set-MpPreference", "DisableRealtimeMonitoring"
+  )
+| project TimeGenerated, Computer, UserID, Script
+| order by TimeGenerated desc
+
+
+// ---------------------------------------------------------------------
+// Q3 / R3 - Successful logon after a burst of failures (same account + IP)
+// ---------------------------------------------------------------------
+let window = 15m;
+let threshold = 5;
+let failures =
+    SecurityEvent
+    | where EventID == 4625
+    | summarize Fails = count(), LastFail = max(TimeGenerated)
+        by TargetUserName, IpAddress
+    | where Fails >= threshold;
+SecurityEvent
+| where EventID == 4624
+| where LogonType in (3, 10)          // network / RDP
+| join kind=inner failures on TargetUserName
+| where TimeGenerated between (LastFail .. LastFail + window)
+| where IpAddress == IpAddress1
+| project TimeGenerated, Computer, TargetUserName, IpAddress, LogonType, Fails, LastFail
+| order by TimeGenerated desc
+// Note: IpAddress1 is the joined failures.IpAddress column.
+// Known gap: logon type 2 (console) after a local brute force is not covered.
+
+
+// ---------------------------------------------------------------------
+// Q4 - Hunting: Run/RunOnce persistence written (Sysmon 13)
+// ---------------------------------------------------------------------
+Event
+| where Source == "Microsoft-Windows-Sysmon" and EventID == 13
+| where EventType == "SetValue"
+| where TargetObject has_any (
+    @"\CurrentVersion\Run\", @"\CurrentVersion\RunOnce\",
+    @"\CurrentVersion\RunServices\", @"\CurrentVersion\RunServicesOnce\"
+  )
+| project TimeGenerated, Computer, UserID, TargetObject, Details
+| order by TimeGenerated desc
+
+
+// ---------------------------------------------------------------------
+// Q5 - Hunting: renamed / masqueraded binary (Sysmon 1)
+// ---------------------------------------------------------------------
+Event
+| where Source == "Microsoft-Windows-Sysmon" and EventID == 1
+| extend ImgName = tostring(split(Image, @"\")[-1])
+| extend OrigName = tostring(OriginalFileName)
+| where isnotempty(OrigName) and tolower(ImgName) != tolower(OrigName)
+| project TimeGenerated, Computer, User, Image, OrigName, CommandLine, ParentImage
+| order by TimeGenerated desc
+// Known gap: binaries compiled without version resources have an empty
+// OriginalFileName and are skipped.
+
+
+// ---------------------------------------------------------------------
+// Q6 - Scheduled task created (4698)
+// ---------------------------------------------------------------------
+SecurityEvent
+| where EventID == 4698
+| extend TaskName = tostring(EventData.TaskName)
+| extend TaskContent = tostring(EventData.TaskContentNew)
+| project TimeGenerated, Computer, SubjectUserName, TaskName, TaskContent
+| order by TimeGenerated desc
+// TaskContent carries the XML (action, trigger, run-as). Inspect for
+// powershell.exe / cmd.exe / mshta.exe actions and SYSTEM run-as.
+
+
+// ---------------------------------------------------------------------
+// Q7 / R5 - Office application spawning a shell or LOLBin (Sysmon 1)
+// ---------------------------------------------------------------------
+Event
+| where Source == "Microsoft-Windows-Sysmon" and EventID == 1
+| extend Parent = tostring(ParentImage), Child = tostring(Image)
+| where Parent has_any ("\winword.exe", "\excel.exe", "\powerpnt.exe", "\outlook.exe")
+| where Child has_any (
+    "\cmd.exe", "\powershell.exe", "\pwsh.exe", "\wscript.exe",
+    "\cscript.exe", "\mshta.exe", "\rundll32.exe", "\regsvr32.exe",
+    "\certutil.exe", "\bitsadmin.exe"
+  )
+| project TimeGenerated, Computer, User, Parent, Child, CommandLine
+| order by TimeGenerated desc
+
+
+// ---------------------------------------------------------------------
+// Q8 / R4 - Entra ID: failures then success from another country
+// ---------------------------------------------------------------------
+let window = 30m;
+let failures =
+    SigninLogs
+    | where ResultType != 0
+    | summarize Fails = count(), LastFail = max(TimeGenerated), Countries = make_set(Location, 5)
+        by UserPrincipalName
+    | where Fails >= 3;
+SigninLogs
+| where ResultType == 0
+| join kind=inner failures on UserPrincipalName
+| where TimeGenerated between (LastFail .. LastFail + window)
+| where Location !in (Countries)
+| project TimeGenerated, UserPrincipalName, Location, IPAddress, AppDisplayName, Fails, Countries
+| order by TimeGenerated desc
+// Known gap: commercial VPN exit nodes in the same country are not flagged;
+// impossible-travel logic would need a geo-velocity calculation.

@@ -1,0 +1,35 @@
+title: Successful logon shortly after repeated failures
+id: 7b3c1a52-4e8f-4b21-9c6d-1a2b3c4d5e03
+status: experimental
+description: >
+  Detects a successful interactive or network logon (4624) for an account that
+  just produced several 4625 failures from the same source address.
+  This is a correlation detection; Sigma cannot express a two-event join with a
+  portable threshold, so the authoritative implementations are SIEM-specific.
+references:
+  - https://attack.mitre.org/techniques/T1110/001/
+  - https://attack.mitre.org/techniques/T1078/
+author: Nguyen Anh Duc
+date: 2026-12-01
+tags:
+  - attack.credential_access
+  - attack.t1110.001
+  - attack.initial_access
+  - attack.t1078
+correlation:
+  type: temporal
+  rules:
+    - r1_bruteforce_failed_logons
+  group-by:
+    - TargetUserName
+  timespan: 15m
+falsepositives:
+  - User genuinely forgot password then succeeded
+  - Automated job retrying with an updated secret
+level: high
+# --- Implementation notes (not part of the Sigma document) ---
+# - Sentinel: kql/queries.kql -> Q3 (inner join on TargetUserName, 15 minute window,
+#   same IpAddress).
+# - Elastic: elastic/rules.eql -> R3 (sequence with maxspan=15m).
+# - R3 is the "did they get in?" companion to R1; it drives the Tier 1 escalation
+#   decision (lock account vs. monitor) in report 3.

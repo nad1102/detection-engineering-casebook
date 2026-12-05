@@ -1,0 +1,33 @@
+title: Cloud sign-in failures followed by success from a new location
+id: 7b3c1a52-4e8f-4b21-9c6d-1a2b3c4d5e04
+status: experimental
+description: >
+  Detects an account with several failed Entra ID sign-ins followed by a
+  successful sign-in from a different country within a short window.
+  Field names follow the SigninLogs schema; adjust per pipeline.
+references:
+  - https://attack.mitre.org/techniques/T1078/004/
+author: Nguyen Anh Duc
+date: 2026-12-01
+tags:
+  - attack.initial_access
+  - attack.t1078.004
+logsource:
+  product: azure
+  service: signinlogs
+detection:
+  selection_success:
+    ResultType: 0
+    RiskLevelDuringSignIn:
+      - 'high'
+      - 'medium'
+  condition: selection_success
+falsepositives:
+  - User travelling or using a commercial VPN
+  - Legitimate new device enrolment from a branch office
+level: medium
+# --- Implementation notes (not part of the Sigma document) ---
+# - The failure->success transition is a correlation, implemented in
+#   kql/queries.kql -> Q8 (Sentinel) and documented for Elastic/Splunk equivalents.
+# - Country change should be computed from Location.countryOrRegion, not IP alone.
+# - Known gap: impossible travel within the same country is not covered.
