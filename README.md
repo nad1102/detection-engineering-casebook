@@ -87,8 +87,9 @@ tuning decisions this casebook refers to.
 Provenance and capture details: [`screenshots/README.md`](screenshots/README.md).
 
 Real IdP cross-check (Okta, 2026-12-06): [`evidence/okta-auth.ndjson`](evidence/okta-auth.ndjson)
-— 5 failed `user.session.start` → 1 success, Q8 returned **1 sequence**. Country:
-Vietnam only; R4 new-country is not re-validated on Okta yet.
+— 5 failed `user.session.start`, then successes from Vietnam and Japan (VPN exit);
+Q8 returned **1 sequence**, and the first-seen-country check flags Japan as new
+for that user. Japan is a VPN location, not real travel.
 
 ## What I can do for you
 

@@ -113,18 +113,20 @@ The section above is public telemetry plus a labelled fixture. To test the same
 Q8 shape against **real IdP telemetry**, I also ran an Okta Integrator org:
 
 - 5 × `user.session.start` FAILURE `INVALID_CREDENTIALS` (`50126`);
-- 1 × SUCCESS (`0`) four seconds later, same user, same IP;
+- 2 × SUCCESS (`0`): Vietnam at `02:00:03Z`, then Japan at `02:31:17Z`
+  (through a Japan VPN exit, not real travel);
 - Q8 returned **1 sequence**;
-- all events from Vietnam.
+- first-seen country check: VN baseline, **JP new**.
 
 Data: [`evidence/okta-auth.ndjson`](../evidence/okta-auth.ndjson). It contains
 only the two lab users; IP last octet is zeroed and the admin identity is removed.
 
-Limitation: there is no second-country success in this Okta set yet, so R4 New
-Terms is **not** re-validated on Okta. The Entra fixture/public sample above
-remains the R4 evidence. Entra Workforce tenant creation required a paid Azure
-subscription, which this lab does not have; that is why the real-IdP check used
-Okta instead.
+Limitation: the JP success came from a VPN exit, so it is a real network location
+but not a real travel event. The R4 new-country condition is reached; the Kibana
+R4 New Terms rule was not re-executed on the Okta index. The Entra fixture/public
+sample above remains the rule-execution evidence. Entra Workforce tenant creation
+required a paid Azure subscription, which this lab does not have; that is why the
+real-IdP check used Okta instead.
 
 ## 5. False positives and handling
 
