@@ -107,6 +107,25 @@ over `event.category:authentication` if Microsoft 365 logs are ingested through
 the Office 365 integration — otherwise this scenario is documented as a dataset
 exercise, not a live one.
 
+## 4.2 Real IdP cross-check (Okta, 2026-12-06)
+
+The section above is public telemetry plus a labelled fixture. To test the same
+Q8 shape against **real IdP telemetry**, I also ran an Okta Integrator org:
+
+- 5 × `user.session.start` FAILURE `INVALID_CREDENTIALS` (`50126`);
+- 1 × SUCCESS (`0`) four seconds later, same user, same IP;
+- Q8 returned **1 sequence**;
+- all events from Vietnam.
+
+Data: [`evidence/okta-auth.ndjson`](../evidence/okta-auth.ndjson). It contains
+only the two lab users; IP last octet is zeroed and the admin identity is removed.
+
+Limitation: there is no second-country success in this Okta set yet, so R4 New
+Terms is **not** re-validated on Okta. The Entra fixture/public sample above
+remains the R4 evidence. Entra Workforce tenant creation required a paid Azure
+subscription, which this lab does not have; that is why the real-IdP check used
+Okta instead.
+
 ## 5. False positives and handling
 
 | Source | Looks like | How to distinguish | Decision |

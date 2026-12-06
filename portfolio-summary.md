@@ -12,6 +12,8 @@ walks past the rule.
   false positives → triage → known gaps)
 - 5 Sigma rules, 8 KQL queries (Sentinel translation, **not executed** — all
   measured results come from Elastic), EQL equivalents
+- Real IdP: a real Okta Integrator org produced 5 failed `user.session.start` events
+  followed by success; Q8 returned 1 sequence (Vietnam only, no second country yet).
 - A mapping table for every place the three languages disagree
 
 ## How I tested it

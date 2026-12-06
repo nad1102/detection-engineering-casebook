@@ -86,6 +86,10 @@ tuning decisions this casebook refers to.
 
 Provenance and capture details: [`screenshots/README.md`](screenshots/README.md).
 
+Real IdP cross-check (Okta, 2026-12-06): [`evidence/okta-auth.ndjson`](evidence/okta-auth.ndjson)
+— 5 failed `user.session.start` → 1 success, Q8 returned **1 sequence**. Country:
+Vietnam only; R4 new-country is not re-validated on Okta yet.
+
 ## What I can do for you
 
 - Write a Sigma rule and prove it fires, rather than shipping untested YAML.
