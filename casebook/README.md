@@ -12,7 +12,7 @@ screenshot).
 1. **Technique and attacker intent** — what ATT&CK technique, why an attacker uses it, what success looks like.
 2. **Telemetry required** — event IDs, tables, the exact fields the detection depends on.
 3. **Sigma rule** — the vendor-neutral source of truth.
-4. **KQL implementation** — the Microsoft Sentinel translation (not executed in this lab) plus the Elastic equivalent that was actually run, and where they diverge.
+4. **KQL implementation** — the Sentinel query as translated from Sigma, plus the Elastic equivalent and where they diverge. The KQL was not executed against a Sentinel workspace (no tenant); the measured results in each entry come from Elastic.
 5. **False positives and handling** — realistic noise sources and the tuning decision for each.
 6. **Triage steps (Tier 1)** — what an analyst does in the first 15 minutes, and when to escalate.
 7. **Known gaps** — variants that bypass the rule, stated plainly.
