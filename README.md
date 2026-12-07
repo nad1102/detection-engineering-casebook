@@ -80,6 +80,7 @@ tuning decisions this casebook refers to.
 | ![R3 before](screenshots/10-r3-before-4625-1440.png) | **R3 before (Discover).** 38 failed `4625` events on Dec 3; the old type-10-only sequence produced **0** alerts. |
 | ![R3 after](screenshots/11-r3-after-4624-lt310-1440.png) | **R3 after (Discover).** 44 successes with `LogonType` 3/10 on Dec 4; the fixed rule produced **4** sequences (next capture). |
 | ![R4 baseline](screenshots/12-r4-before-fixture-1440.png) | **R4 baseline (Discover).** 250 fixture docs: 5 × `50126` from VN then success from SG; the baseline used to design New Terms. |
+| ![R4 Okta new-country](screenshots/14-r4-after-okta-1440.png) | **R4 new-country cross-check (Okta, Discover).** 5 failures from VN, then success from VN and JP (VPN exit); IPs masked, email `example.com`. R4 condition reached. |
 | ![R3 tuning before/after](screenshots/r3-before-after-tuning.png) | **R3 tuning.** Alert volume and rule view while settling on 5 failures per user + IP. |
 | ![R3 suppression](screenshots/r3-suppression-15m.png) | **R3 suppression.** Grouped by `TargetUserName`, 15 minutes (Technical Preview). |
 | ![R3 LogonType 3/10](screenshots/r3-loggontype3-4seq.png) | **R3 after the fix.** `LogonType in ("3","10")` → 4 sequence alerts, including SMB brute force. |
