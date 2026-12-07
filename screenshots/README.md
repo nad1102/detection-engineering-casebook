@@ -8,6 +8,9 @@ session; the rest are single windows.
 
 | File | Source | What it shows |
 |---|---|---|
+| `10-r3-before-4625-1440.png` | Kibana Discover, 2026-12-07, 1440×900 | R3 before: `winlog.event_id:"4625"` on Dec 3, 38 failed logons; old type-10-only rule produced 0 alerts |
+| `11-r3-after-4624-lt310-1440.png` | Kibana Discover, 2026-12-07, 1440×900 | R3 after: `4624` with `LogonType` 3/10 on Dec 4, 44 successes; fixed rule produced 4 sequences |
+| `12-r4-before-fixture-1440.png` | Kibana Discover, 2026-12-07, 1440×900 | R4 baseline: `fixture-signin-*`, 250 docs, 5 × 50126 VN then success SG |
 | `r3-before-after-tuning.png` | tuning session, 2026-12-03 | R3 alert volume and rule view while settling on 5 failures per user/IP |
 | `r3-suppression-15m.png` | tuning session, 2026-12-03 | Alert suppression by `TargetUserName`, 15 minutes (Technical Preview) |
 | `r3-loggontype3-4seq.png` | campaign, 2026-12-04 | R3 after accepting `LogonType in ("3","10")`: 4 sequence alerts |
