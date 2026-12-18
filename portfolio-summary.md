@@ -11,7 +11,10 @@ walks past the rule.
 - 5 entries, 7 sections each (technique → telemetry → Sigma → KQL/EQL →
   false positives → triage → known gaps)
 - 5 Sigma rules, 8 KQL queries (Sentinel translation, **not executed** — all
-  measured results come from Elastic), EQL equivalents
+  measured results come from Elastic), EQL equivalents; linked to the expanded
+  20-rule [`soc-detection-lab`](https://github.com/nad1102/soc-detection-lab)
+  (10 Windows incl. `R6b` 4698 with **5/25 real lab hits** and 0/20 built-in
+  Windows FPs + 10 AWS CloudTrail rules)
 - Real IdP: a real Okta Integrator org produced 5 failed `user.session.start` events,
   then successes from Vietnam and Japan (VPN exit); Q8 returned 1 sequence and the
   first-seen-country check flags Japan as new.

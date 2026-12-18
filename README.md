@@ -26,10 +26,19 @@ looked correct and never fired for the scenario it was written for.
 | 02 | [Suspicious PowerShell](casebook/02-powershell-suspicious.md) | T1059.001 | R2 threshold on 4104 |
 | 03 | [Anomalous cloud sign-in](casebook/03-cloud-signin-anomaly.md) | T1078.004 | R4 New Terms |
 | 04 | [Office spawns a shell](casebook/04-office-child-process.md) | T1566.001 / T1204.002 | R5 query |
-| 05 | [Scheduled task persistence](casebook/05-scheduled-task-persistence.md) | T1053.005 | hunting query only |
+| 05 | [Scheduled task persistence](casebook/05-scheduled-task-persistence.md) | T1053.005 | hunting Q6 in casebook; promoted to `R6` + `R6b` in [`soc-detection-lab`](https://github.com/nad1102/soc-detection-lab) |
 
 Each entry has the same seven sections: technique and intent, telemetry, Sigma,
 KQL/EQL with measured results, false positives, Tier 1 triage, known gaps.
+
+> **Expansion in the detection lab:** While this casebook preserves the original
+> 5-scenario engineering notes, the live rule repository
+> ([`soc-detection-lab`](https://github.com/nad1102/soc-detection-lab)) now ships
+> **20 rules** (10 Windows + 10 AWS CloudTrail), including **R6b** (Security
+> EventID `4698` `TaskContent`), which achieved **5/25 real lab hits** (4 attack
+> tasks + 1 deliberate `\LAB_NOISE` task) and **0/20** built-in Windows FPs
+> after removing `'http://'` (which false-matched the XML `xmlns` header on
+> 25/25 tasks).
 
 Supporting material:
 
