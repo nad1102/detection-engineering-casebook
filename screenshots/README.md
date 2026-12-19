@@ -1,4 +1,4 @@
-# Screenshots — provenance
+# Screenshots provenance
 
 All captures are from Kibana 8.17 against the local lab indices
 (`winlogbeat-*`, `fixture-signin-*`, `signin-public-*`). Nothing is mocked or

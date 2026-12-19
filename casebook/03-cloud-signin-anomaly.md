@@ -1,29 +1,27 @@
-# 03 — Anomalous cloud sign-in
+# 03: Anomalous cloud sign-in
 
 | | |
 |---|---|
-| **ATT&CK** | T1078.004 — Valid Accounts: Cloud Accounts |
+| **ATT&CK** | T1078.004 (Valid Accounts: Cloud Accounts) |
 | **Scenario** | Failed Entra ID sign-ins, then a success from a different country |
 | **Rule** | R4 |
 | **Query** | Q8 |
 | **Sigma** | [`r4_entra_signin_anomaly.yml`](../detections/sigma/r4_entra_signin_anomaly.yml) |
-| **Status** | **Validated (dataset)** — 5-event public sample + 250-event fixture, 2026-12-05 |
+| **Status** | Validated on dataset (5-event public sample + 250-event fixture, 2026-12-05) |
 | **Last updated** | 2026-12-05 |
-| **Rule ID** | R4 `c7e2a4d9-6b31-4f58-9a0d-3e5b7c1f8d26` — Elastic **New Terms** (country per user, 30-day history) |
-| **Honest label** | Not validated on real Entra telemetry: the lab has no tenant |
+| **Rule ID** | R4 `c7e2a4d9-6b31-4f58-9a0d-3e5b7c1f8d26` (Elastic New Terms: country per user, 30-day history) |
+| **Scope note** | Not run on real Entra telemetry (no tenant in the lab) |
 
 ---
 
 ## 1. Technique and attacker intent
 
-Cloud accounts skip the network perimeter entirely: one valid credential plus a
-session token is enough to read mail, reach SharePoint, and pivot into anything
-federated. The attacker usually arrives through password guessing, phishing, or
-a token stealer — then authenticates "normally".
+Cloud accounts bypass the network perimeter: one valid credential and a session
+token can expose email, SharePoint, and federated apps. Attackers usually get in
+via password guessing, phishing, or token theft and then authenticate normally.
 
-The interesting signal is rarely a single failure. It is the **pattern around
-the success**: many failures, a new country, an unfamiliar application, or a
-device the user has never used.
+A single failure rarely matters. The useful signal is the context around the
+success: prior failures, a new country, an unfamiliar app, or an unknown device.
 
 ## 2. Telemetry required
 
@@ -33,26 +31,26 @@ device the user has never used.
 
 Notes:
 
-- `ResultType = 0` means success; everything else is a failure code
-  (`50126` bad password, `50053` account locked, `50074` MFA required).
-- `Location` is a dynamic object; the country is `Location.countryOrRegion`, not
-  the display string.
-- Legacy per-user MFA does not populate conditional access fields — record which
-  auth method the tenant actually uses, or the rule silently under-reports.
+- `ResultType = 0` means success; everything else is a failure code (`50126` bad
+  password, `50053` account locked, `50074` MFA required).
+- `Location` is a dynamic object; the country code is
+  `Location.countryOrRegion`, not the display string.
+- Legacy per-user MFA leaves conditional access fields blank. Record which auth
+  method the tenant uses so rules do not silently under-report.
 
 ## 3. Sigma rule
 
-`r4_entra_signin_anomaly.yml` selects successful sign-ins carrying a medium or
-high sign-in risk. It is intentionally narrow: it describes the "risky success",
-while the failure-to-success transition is left to the SIEM correlation in Q8.
+`r4_entra_signin_anomaly.yml` selects successful sign-ins with medium or high
+sign-in risk. It only defines the risky success; the failure-to-success
+transition stays in the SIEM correlation (Q8).
 
-Sigma for Azure has no stable field naming across pipelines (some use
-`properties.resultType`), so the YAML carries a note to that effect.
+Because Entra field names vary across Sigma pipelines (some use
+`properties.resultType`), the YAML notes that assumption directly.
 
 ## 4. KQL implementation
 
-> Sentinel / Log Analytics translation only — not executed in this lab. The
-> measured validation below used the Elastic 8.17 rule, not this KQL.
+> Sentinel / Log Analytics translation only, not executed in this lab. The
+> measured results below come from the Elastic 8.17 rule.
 
 ```kql
 // Q8 — failures then success from a country not seen during the failures
@@ -72,61 +70,57 @@ SigninLogs
           AppDisplayName, Fails, Countries
 ```
 
-**Divergence:** this is the one detection in the pack where the Sigma and the
-KQL are not the same rule. Sigma expresses "a risky success"; KQL expresses
-"a success that follows failures from a new location". Both are correct; they
-answer different questions, and the casebook should say so rather than pretend
-one is the translation of the other.
+**Divergence:** here the Sigma rule and the KQL query are genuinely different
+detections. Sigma matches a risky success; KQL matches a success after failures
+from a new location. Both are useful, so I noted the mismatch instead of
+treating Q8 as a direct translation.
 
 ## 4.1 Validation record (2026-12-05)
 
-Two sources, deliberately different in quality:
+Two sources with different quality levels:
 
 | Source | Events | Result |
 |---|---|---|
-| `splunk/attack_data` commit `282ddc7` — real Azure AD sign-in telemetry | **5** | 3 × `50074` → 2 × `0` in 2 minutes; Q8 returned 1 chain |
-| Synthetic fixture `fixture-signin-2026.12.05` — schema-accurate, labelled | **250** | 5 × `50126` from VN → success from SG; Q8 = 1 chain; R4 fired |
+| `splunk/attack_data` commit `282ddc7` (real Azure AD sign-in telemetry) | **5** | 3 x `50074` -> 2 x `0` in 2 minutes; Q8 returned 1 chain |
+| Synthetic fixture `fixture-signin-2026.12.05` (schema-accurate, labeled) | **250** | 5 x `50126` from VN -> success from SG; Q8 = 1 chain; R4 fired |
 
-The public sample is real but five events is not a validation set. The fixture
-exercises the logic; neither measures false-positive behaviour, and the entry
-says so instead of implying production confidence.
+Five real events are enough to verify query syntax, not false-positive
+behavior. Neither source measures production noise.
 
 Captures: [`r4-newterms-rule-1alert.png`](../screenshots/r4-newterms-rule-1alert.png),
 [`r4-public-q8-5events.png`](../screenshots/r4-public-q8-5events.png),
 [`r4-public-fixture-1alert.png`](../screenshots/r4-public-fixture-1alert.png).
 
-**Rule redesign (the actual lesson):** the first R4 was
-`country != "VN"`. That is unportable — it hard-codes one country and breaks the
-day the analyst moves. It was replaced with Elastic **New Terms**:
-`Location.countryOrRegion` grouped by `UserPrincipalName` over a 30-day
-history. The rule now learns each user's countries instead of assuming them.
-The old rule is kept disabled as `R4-old (deprecated)` for comparison.
+My first R4 draft just checked `country != "VN"`, which is too brittle for any
+org with users outside one country. I replaced it with an Elastic New Terms rule
+on `Location.countryOrRegion` grouped by `UserPrincipalName` over a 30-day
+lookback, so each user has their own baseline. The old rule stays disabled as
+`R4-old (deprecated)` for reference.
 
-Elastic: no native Entra connector in this lab. The equivalent is a `sequence`
-over `event.category:authentication` if Microsoft 365 logs are ingested through
-the Office 365 integration — otherwise this scenario is documented as a dataset
-exercise, not a live one.
+Elastic has no native Entra connector in this lab. If Microsoft 365 logs come in
+via the Office 365 integration, a `sequence` over `event.category:authentication`
+is the closest equivalent; otherwise this stays a dataset exercise.
 
 ## 4.2 Real IdP cross-check (Okta, 2026-12-06)
 
-The section above is public telemetry plus a labelled fixture. To test the same
-Q8 shape against **real IdP telemetry**, I also ran an Okta Integrator org:
+To check the same Q8 pattern against live IdP logs, I also ran a test in an
+Okta Integrator org:
 
-- 5 × `user.session.start` FAILURE `INVALID_CREDENTIALS` (`50126`);
-- 2 × SUCCESS (`0`): Vietnam at `02:00:03Z`, then Japan at `02:31:17Z`
-  (through a Japan VPN exit, not real travel);
+- 5 x `user.session.start` FAILURE `INVALID_CREDENTIALS` (`50126`);
+- 2 x SUCCESS (`0`): Vietnam at `02:00:03Z`, then Japan at `02:31:17Z` (via a
+  Japan VPN exit, not physical travel);
 - Q8 returned **1 sequence**;
-- first-seen country check: VN baseline, **JP new**.
+- first-seen-country check: VN baseline, **JP new**.
 
-Data: [`evidence/okta-auth.ndjson`](../evidence/okta-auth.ndjson). It contains
-only the two lab users; IP last octet is zeroed and the admin identity is removed.
+Data: [`evidence/okta-auth.ndjson`](../evidence/okta-auth.ndjson). Only the two
+lab users are included, with the last IP octet zeroed and admin identity
+removed.
 
-Limitation: the JP success came from a VPN exit, so it is a real network location
-but not a real travel event. The R4 new-country condition is reached; the Kibana
-R4 New Terms rule was not re-executed on the Okta index. The Entra fixture/public
-sample above remains the rule-execution evidence. Entra Workforce tenant creation
-required a paid Azure subscription, which this lab does not have; that is why the
-real-IdP check used Okta instead.
+Limitation: Japan was a VPN exit rather than real travel, and the Kibana R4 New
+Terms rule was not re-run on the Okta index. The Entra fixture/public sample
+above remains the rule-execution evidence. Creating an Entra Workforce tenant
+requires a paid Azure subscription, which is why Okta was used for the live
+IdP check.
 
 ## 5. False positives and handling
 
@@ -137,17 +131,18 @@ real-IdP check used Okta instead.
 | Mobile roaming | new country, same account, MFA satisfied | `ClientAppUsed` mobile, known device | Reduce to informational |
 | Shared service account | many countries, no MFA | account has no MFA registered | Separate rule: service account anomaly |
 
-Never tune by country alone — that turns the rule off for every travelling
-employee.
+Do not exclude countries globally, or traveling employees will stop generating
+signal.
 
 ## 6. Triage steps (Tier 1)
 
-1. Confirm the failure burst: same account, how many, which `ResultType`.
-2. Identify the success: IP, country, app, device, MFA result.
-3. Ask: is the device known? Is the app one the user normally uses?
-4. Check for post-compromise activity: mailbox rules created, new MFA method
-   registered, OAuth consent granted, mass file downloads.
-5. Decide containment: revoke sessions, reset password, require MFA re-registration.
+1. Confirm the failure burst: same account, count, and `ResultType` codes.
+2. Inspect the success: IP, country, app, device, and MFA status.
+3. Check whether the device and app match the user's normal pattern.
+4. Look for post-compromise actions: mailbox rules, new MFA methods, OAuth
+   consent grants, or bulk downloads.
+5. Contain if needed: revoke sessions, reset password, force MFA
+   re-registration.
 
 | Situation | Action | Escalation |
 |---|---|---|
@@ -158,21 +153,13 @@ employee.
 
 ## 7. Known gaps
 
-1. **Same-country VPN** — a commercial exit node in the user's own country is
-   invisible to a country comparison.
-2. **Impossible travel** — no geo-velocity calculation; a fast two-country
-   sequence within minutes may not be flagged if both appear as "success".
-3. **Token replay** — a stolen refresh token authenticates from the attacker's
-   IP but may not produce a failure burst first.
-4. **Guest/B2B accounts** — `UserPrincipalName` formats differ
-   (`user_domain.com#EXT#@tenant`), breaking joins.
-5. **Dataset dependency** — without a live Entra tenant, this entry is validated
-   against public sign-in datasets and must be labelled as such in the README.
-6. **Sample size** — the public sample has five events. It proves the query
-   shape, not the false-positive rate; five events cannot measure noise.
-7. **New Terms cold start** — a user with no 30-day history has no baseline, so
-   every country is "new". New joiners will generate alerts until the history
-   fills; suppression per user is the stopgap.
-8. **Country mapping** — any lab mapping from IP to country (or a lookup file)
-   must carry `geo_source=lab_lookup`; a private IP has no real geolocation and
-   pretending otherwise is fabrication.
+| Gap | Why it matters |
+|---|---|
+| Same-country VPN | An exit node in the user's home country passes a country check. |
+| Impossible travel | No geo-velocity calculation, so two fast successes from different countries can slip through. |
+| Token replay | A stolen refresh token often skips the failed-login phase completely. |
+| Guest / B2B UPNs | `user_domain.com#EXT#@tenant` formats break simple joins. |
+| Dataset dependency | No live Entra tenant, so validation uses public/fixture data and is labeled that way. |
+| Small public sample | Five real events verify query shape, not false-positive rates. |
+| Cold start | New users without 30 days of history trigger on every country until a baseline builds; per-user suppression is the stopgap. |
+| Geo lookup accuracy | Any lab IP-to-country lookup must carry `geo_source=lab_lookup`; private IPs have no real geolocation. |

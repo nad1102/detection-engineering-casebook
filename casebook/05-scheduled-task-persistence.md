@@ -1,31 +1,31 @@
-# 05 — Scheduled task persistence
+# 05: Scheduled task persistence
 
 | | |
 |---|---|
-| **ATT&CK** | T1053.005 — Scheduled Task/Job |
+| **ATT&CK** | T1053.005 (Scheduled Task/Job) |
 | **Scenario** | A new scheduled task created to re-launch an attacker payload |
-| **Rule** | — (query and hunting only, per plan) |
+| **Rule** | Hunting only in this casebook; later promoted to `R6` + `R6b` in [`soc-detection-lab`](https://github.com/nad1102/soc-detection-lab) |
 | **Query** | Q6 |
-| **Sigma** | — |
-| **Status** | **Validated** — executed against lab telemetry (2026-12-05) |
+| **Sigma** | None in this repo (see `soc-detection-lab` for `R6` + `R6b`) |
+| **Status** | Validated against lab telemetry (2026-12-05) |
 | **Last updated** | 2026-12-05 |
-| **Evidence** | 2 × 4698 (`\T1053_005_OnStartup`, `\T1053_005_OnLogon`), 4 × Sysmon 1 (`schtasks.exe`) |
+| **Evidence** | 2 x 4698 (`\T1053_005_OnStartup`, `\T1053_005_OnLogon`), 4 x Sysmon 1 (`schtasks.exe`) |
 
 ---
 
 ## 1. Technique and attacker intent
 
-A scheduled task survives reboot, runs as SYSTEM if configured, and looks like
-administration. Attackers use it as a cheap persistence mechanism after initial
-execution — often minutes after the first payload.
+Scheduled tasks survive reboot, can run as SYSTEM, and blend in with routine
+administration. Attackers frequently create one shortly after initial execution
+for persistence.
 
-The defender's advantage: creating a task is a **loud, auditable action**
-(4698), and most environments create very few tasks per day, so the baseline is
-small enough for a high-signal rule.
+Task creation generates an auditable event (`4698`), and most workstations
+create very few tasks per day, which gives defenders a relatively small
+baseline.
 
-This scenario stays at query level by design: the plan calls for five rules
-(R1–R5) and three hunting queries, and persistence is covered here as Q6 plus
-the hunting angle.
+In this original 5-scenario casebook, persistence stayed at the hunting query
+level (`Q6`). In the companion [`soc-detection-lab`](https://github.com/nad1102/soc-detection-lab)
+repo, it was later expanded into rules `R6` and `R6b`.
 
 ## 2. Telemetry required
 
@@ -37,23 +37,28 @@ the hunting angle.
 | Sysmon | 11 | XML written under `C:\Windows\System32\Tasks\` |
 
 Prerequisite: **"Other Object Access Events" auditing must be enabled.**
-Without it there is no 4698 — this is the single most common reason the rule
-appears "broken" in a new lab.
+Without it, event `4698` never logs, which is a common reason task queries look
+empty in fresh labs.
 
 ## 3. Sigma rule
 
-None. The plan allocates this scenario to hunting, and writing a Sigma rule for
-"any task created" would be a low-value rule in most estates (task creation is
-legitimate administration).
+No Sigma file is stored in this casebook, since this repo originally treated
+T1053.005 as hunting query `Q6`. Alerting on every `4698` event creates too much
+noise from legitimate software updates and installers.
 
-If a rule is added later, the natural threshold is **task action contains a
-script host** (`powershell.exe`, `cmd.exe /c`, `mshta.exe`) or **run-as SYSTEM
-with a user-writable action path** — not "a task exists".
+Filtering on **task action contents** (script hosts like `powershell.exe`,
+`cmd.exe /c`, `mshta.exe`) or **SYSTEM tasks running from user-writable paths**
+is the right way to promote `Q6` into a rule. In
+[`soc-detection-lab`](https://github.com/nad1102/soc-detection-lab), that
+became `R6` + `R6b` (`4698` `TaskContent`), which hit **5/25** real lab tasks
+(4 attack tasks + 1 deliberate `\LAB_NOISE` task) and **0/20** built-in Windows
+tasks after removing `'http://'` (which false-matched the XML `xmlns` header on
+25/25 tasks).
 
 ## 4. KQL implementation
 
-> Sentinel / Log Analytics translation only — not executed in this lab. The
-> measured validation below used the Elastic 8.17 rule, not this KQL.
+> Sentinel / Log Analytics translation only, not executed in this lab. The
+> measured results below come from Elastic 8.17.
 
 ```kql
 // Q6 — scheduled task created
@@ -65,35 +70,31 @@ SecurityEvent
 | order by TimeGenerated desc
 ```
 
-Reading `TaskContent` is the whole job: the XML contains `<Command>`,
-`<Arguments>`, `<UserId>` (run-as) and `<Triggers>`. A task whose command is
-`powershell.exe -enc ...` running as `SYSTEM` from `C:\Users\Public` is the
-pattern to flag; a task running `C:\Program Files\Vendor\agent.exe` as
-`NETWORK SERVICE` is normal administration.
+Most triage happens inside `TaskContent`, which holds `<Command>`,
+`<Arguments>`, `<UserId>` (run-as), and `<Triggers>`. A task running
+`powershell.exe -enc ...` as `SYSTEM` from `C:\Users\Public` stands out
+immediately compared to `C:\Program Files\Vendor\agent.exe` running as
+`NETWORK SERVICE`.
 
 ## 4.1 Validation record (2026-12-05)
 
-Atomic T1053.005 test #1 ("Scheduled Task Startup Script") was executed
-manually — the framework executor fails with `Access denied`, see entry 02.
-Two tasks were created within 0.041 s of each other:
+Atomic T1053.005 test #1 ("Scheduled Task Startup Script") was run manually
+because the Atomic executor hit `Access denied` in this lab (see entry 02). Two
+tasks were created 0.041 s apart:
 
 | Task | Run-as | Trigger | Action |
 |---|---|---|---|
 | `\T1053_005_OnStartup` | `S-1-5-18` (SYSTEM) | BootTrigger | `cmd.exe /c calc.exe` |
 | `\T1053_005_OnLogon` | `VM-SOCLAB-WIN01\labuser` | LogonTrigger | (test payload) |
 
-Four Sysmon 1 events show `schtasks.exe /create` with parent `powershell.exe`
-and user `labuser`, which is the chain a Tier 1 analyst should see: a shell
-creating a SYSTEM task at boot.
+Four Sysmon 1 events recorded `schtasks.exe /create` spawned by
+`powershell.exe` under `labuser`. Both tasks were deleted after capture,
+generating `4699` events that help test the "created then deleted" pivot.
 
-Both tasks were deleted after evidence capture, which produces 4699 events —
-useful for the "task deleted immediately after creation" hunting pivot.
+SYSTEM plus `BootTrigger` is the sharpest signal here, since normal software
+rarely registers boot-time SYSTEM tasks from a user profile path.
 
-The SYSTEM + BootTrigger combination is the highest-signal part: legitimate
-software rarely creates a boot-triggered task running as SYSTEM from a user
-profile path.
-
-Hunting pivots worth saving alongside Q6:
+Useful hunting pivot alongside Q6:
 
 ```kql
 // tasks created briefly after a suspicious logon
@@ -114,16 +115,17 @@ SecurityEvent
 | IT maintenance scripts | `cmd.exe /c` at night | known admin account, change ticket | Keep alert at low severity |
 | Update orchestrators | task recreated after patch | same GUID/name every time | Allow-list by name |
 
-Tuning boundary: allow-list by **task name + signer**, never disable 4698.
+Allow-list by **task name and signer** rather than turning off `4698`.
 
 ## 6. Triage steps (Tier 1)
 
-1. Read the task XML: command, arguments, run-as, trigger.
-2. Is the command path user-writable (`C:\Users\`, `C:\ProgramData\`, `C:\Temp`)?
-3. Is the run-as account SYSTEM or a service account the user should not control?
-4. Who created it (`SubjectUserName`), from which host, at what time?
-5. Pivot: was there a suspicious logon or PowerShell execution in the prior
-   30 minutes on the same host?
+1. Read the task XML: command, arguments, run-as user, and trigger.
+2. Check whether the command path is user-writable (`C:\Users\`,
+   `C:\ProgramData\`, `C:\Temp`).
+3. Check whether run-as is SYSTEM or a privileged service account.
+4. Confirm who created it (`SubjectUserName`), on which host, and when.
+5. Check the prior 30 minutes on that host for suspicious logons or PowerShell
+   execution.
 
 | Situation | Action | Escalation |
 |---|---|---|
@@ -134,15 +136,15 @@ Tuning boundary: allow-list by **task name + signer**, never disable 4698.
 
 ## 7. Known gaps
 
-1. **WMI subscription persistence** (`__EventFilter` / `CommandLineEventConsumer`)
-   — no 4698, and this query sees nothing.
-2. **Registry Run keys** — a different mechanism entirely; covered by hunting Q4.
-3. **Startup folder** — file creation only, no security event; needs Sysmon 11.
-4. **Task modification** — 4702 (updated) is often more interesting than 4698
-   and is not in Q6.
-5. **Audit dependency** — if "Other Object Access Events" is off, the query
-   returns zero rows and looks like "no attacker activity" rather than "no data".
-   Always confirm the audit subcategory first.
-6. **No rule** — by design this scenario is hunting only. The day the same task
-   pattern appears 10 times from 10 hosts, a threshold rule becomes justified;
-   the query is ready, the rule is deliberately absent.
+`Q6` only watches `4698` task creation. It misses other persistence routes such
+as WMI event subscriptions (`__EventFilter` / `CommandLineEventConsumer`),
+Registry Run keys (covered separately by hunting Q4), and Startup folder drops
+(which need Sysmon 11).
+
+It also omits `4702` task modifications, which attackers sometimes abuse to
+hijack an existing task rather than register a new one. If "Other Object Access
+Events" auditing is disabled, `Q6` returns zero rows with no warning, so verify
+the audit policy first.
+
+Within this repo, Entry 05 stays at the hunting-query stage; the promoted rules
+(`R6` and `R6b`) live in [`soc-detection-lab`](https://github.com/nad1102/soc-detection-lab).
